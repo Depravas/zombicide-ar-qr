@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Apocalipse — Visualizador AR (QR, arquivo único)</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;color:#fff;font-family:system-ui,Arial}
+  #video{width:100%;height:auto;object-fit:cover;transform:scaleX(-1)}
+  #overlay{position:fixed;inset:0;pointer-events:none}
+  .hud{position:fixed;left:8px;right:8px;bottom:8px;background:rgba(0,0,0,.55);padding:8px 10px;border-radius:10px}
+  .hint{position:fixed;top:8px;left:8px;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:10px}
+  .tag{position:absolute;transform:translate(-50%,-50%);text-align:center}
+  .row{display:flex;gap:8px;justify-content:center;align-items:center}
+  .icon{font-size:30px}
+  .badge{display:inline-block;padding:2px 8px;border-radius:12px;background:#1e88e5;margin:0 3px;font-weight:600}
+  .tileLabel{font-size:14px;margin-top:4px;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:8px}
+  a.btn{color:#fff;text-decoration:none;background:#2e7d32;padding:6px 10px;border-radius:8px;margin-left:8px}
+  .edit{position:fixed;right:8px;top:8px;background:#1565c0;border:0;color:#fff;padding:6px 10px;border-radius:8px}
+  textarea{width:100%;height:30vh}
+</style>
+</head>
+<body>
+  <div class="hint">Aponte para QR com texto <code>A1</code> ou link com <code>?tile=A1</code>
+    <a class="btn" href="#" id="verEstado">ver estado</a>
+  </div>
+  <button class="edit" id="btnEditar">Editar estado</button>
+  <video id="video" playsinline autoplay muted></video>
+  <canvas id="canvas" style="display:none;"></canvas>
+  <div id="overlay"></div>
+  <div class="hud">
+    <strong>Apocalipse — AR por QR (arquivo único)</strong><br>
+    <small>Toque 2x na tela para alternar câmera. HTTPS recomendado para câmera (StackBlitz/Glitch já usam).</small>
+  </div>
+
+  <!-- ESTADO EMBUTIDO: edite aqui ou pelo botão "Editar estado" -->
+  <script id="STATE" type="application/json">
+  {
+    "turno": 1,
+    "tiles": {
+      "A1": {"nome":"Rua Norte","zumbis":{"total":2},"portas":{"abertas":0,"totais":2},"barulho":1,"personagens":["Amy"]},
+      "A2": {"nome":"Loja","zumbis":{"total":1},"portas":{"abertas":1,"totais":3},"barulho":0,"personagens":[]},
+      "B2": {"nome":"Praça","zumbis":{"total":0},"portas":{"abertas":0,"totais":0},"barulho":0,"personagens":["Josh","Wanda"]},
+      "C3": {"nome":"Esquina","zumbis":{"total":3},"portas":{"abertas":1,"totais":2},"barulho":2,"personagens":[]},
+      "E5": {"nome":"Beco","zumbis":{"total":1},"portas":{"abertas":0,"totais":1},"barulho":1,"personagens":["Ned"]}
+    }
+  }
+  </script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jsqr/1.4.0/jsQR.min.js"></script>
+  <script>
+  let state = JSON.parse(document.getElementById('STATE').textContent);
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const overlay = document.getElementById('overlay');
+  const verEstado = document.getElementById('verEstado');
+  const btnEditar = document.getElementById('btnEditar');
+  let facingMode = 'environment';
+  let lastTile = null, lastDrawAt = 0;
+
+  verEstado.addEventListener('click', (e)=>{
+    e.preventDefault();
+    alert(JSON.stringify(state, null, 2));
+  });
+
+  btnEditar.addEventListener('click', ()=>{
+    const box = document.createElement('div');
+    box.style.position = 'fixed';
+    box.style.inset = '0';
+    box.style.background = 'rgba(0,0,0,.85)';
+    box.style.padding = '12px';
+    box.innerHTML = '<div style="max-width:800px;margin:0 auto"><h3>Editar estado (JSON)</h3><textarea id="txt"></textarea><br><button id="ok">Salvar</button> <button id="cancel">Cancelar</button></div>';
+    document.body.appendChild(box);
+    const txt = box.querySelector('#txt');
+    txt.value = JSON.stringify(state, null, 2);
+    box.querySelector('#ok').onclick = ()=>{
+      try{
+        state = JSON.parse(txt.value);
+        document.getElementById('STATE').textContent = JSON.stringify(state);
+        alert('Estado atualizado!');
+      }catch(e){ alert('JSON inválido: ' + e.message); }
+      box.remove();
+    };
+    box.querySelector('#cancel').onclick = ()=> box.remove();
+  });
+
+  async function startCamera(){
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode } });
+    video.srcObject = stream;
+    await video.play();
+    requestAnimationFrame(tick);
+  }
+
+  function drawTag(tile, x, y){
+    overlay.innerHTML = '';
+    const data = state.tiles?.[tile];
+    const tag = document.createElement('div');
+    tag.className = 'tag';
+    tag.style.left = x + 'px';
+    tag.style.top = y + 'px';
+    if(!data){
+      tag.innerHTML = '<div class="badge" style="background:#e53935">Sem dados</div><div class="tileLabel">'+tile+'</div>';
+      overlay.appendChild(tag);
+      return;
+    }
+    tag.innerHTML = `
+      <div class="row">
+        <div class="icon">🧟</div><span class="badge">${data.zumbis?.total ?? 0}</span>
+        <div class="icon">🚪</div><span class="badge">${data.portas?.abertas ?? 0}/${data.portas?.totais ?? 0}</span>
+      </div>
+      <div class="row">
+        <div class="icon">🔊</div><span class="badge">${data.barulho ?? 0}</span>
+        <div class="icon">🧍</div><span class="badge">${data.personagens?.length ?? 0}</span>
+      </div>
+      <div class="tileLabel">${tile} ${data.nome ? '— ' + data.nome : ''}</div>
+    `;
+    overlay.appendChild(tag);
+  }
+
+  async function tick(){
+    if(video.readyState === video.HAVE_ENOUGH_DATA){
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const img = ctx.getImageData(0,0,canvas.width,canvas.height);
+      const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+      if(code){
+        const raw = (code.data || '').trim();
+        let m = raw.match(/[?&]tile=([A-E][1-5])/i) || raw.match(/^\s*tile=([A-E][1-5])\s*$/i);
+        let tile = m ? m[1].toUpperCase() : (/^[A-E][1-5]$/i.test(raw) ? raw.toUpperCase() : null);
+        if(tile){
+          const cx = (code.location.topLeftCorner.x + code.location.bottomRightCorner.x)/2;
+          const cy = (code.location.topLeftCorner.y + code.location.bottomRightCorner.y)/2;
+          if(tile !== lastTile || Date.now()-lastDrawAt > 1000){
+            drawTag(tile, cx, cy);
+            lastTile = tile;
+            lastDrawAt = Date.now();
+          }
+        }
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // Duplo-toque para alternar câmera
+  let tapT = 0;
+  document.body.addEventListener('touchend', async ()=>{
+    const now = Date.now();
+    if(now - tapT < 400){
+      try{ video.srcObject?.getTracks().forEach(t=>t.stop()); }catch(e){}
+      facingMode = (facingMode === 'environment') ? 'user' : 'environment';
+      await startCamera();
+    }
+    tapT = now;
+  });
+
+  startCamera();
+  </script>
+</body>
+</html>

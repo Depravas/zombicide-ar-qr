@@ -1,0 +1,10 @@
+{
+  "turno": 1,
+  "tiles": {
+    "A1": {"nome":"Rua Norte","zumbis":{"total":2},"portas":{"abertas":0,"totais":2},"barulho":1,"personagens":["Amy"]},
+    "A2": {"nome":"Loja","zumbis":{"total":1},"portas":{"abertas":1,"totais":3},"barulho":0,"personagens":[]},
+    "B2": {"nome":"Praça","zumbis":{"total":0},"portas":{"abertas":0,"totais":0},"barulho":0,"personagens":["Josh","Wanda"]},
+    "C3": {"nome":"Esquina","zumbis":{"total":3},"portas":{"abertas":1,"totais":2},"barulho":2,"personagens":[]},
+    "E5": {"nome":"Beco","zumbis":{"total":1},"portas":{"abertas":0,"totais":1},"barulho":1,"personagens":["Ned"]}
+  }
+}
